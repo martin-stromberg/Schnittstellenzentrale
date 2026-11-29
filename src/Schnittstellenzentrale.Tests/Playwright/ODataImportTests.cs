@@ -34,30 +34,21 @@ public class ODataImportTests : PlaywrightTestBase
 
         await Assertions.Expect(Page.Locator(".sz-tree-item-btn", new() { HasText = "OData-Test-Anwendung" })).ToBeVisibleAsync();
 
-        await Page.Locator(".sz-tree-item-btn", new() { HasText = "OData-Test-Anwendung" }).First.ClickAsync();
+        await Page.Locator(".sz-tree-item-btn", new() { HasText = "OData-Test-Anwendung" }).ClickAsync();
 
         await Assertions.Expect(Page.GetByRole(AriaRole.Button, new() { Name = "OData-Import" })).ToBeVisibleAsync();
 
         await Page.GetByRole(AriaRole.Button, new() { Name = "OData-Import" }).ClickAsync();
 
-        await Assertions.Expect(Page.GetByText("OData-Import-Vorschau")).ToBeVisibleAsync();
+        await Assertions.Expect(Page.Locator(".sz-dialog__title", new() { HasText = "OData-Import-Vorschau" })).ToBeVisibleAsync();
 
-        await Assertions.Expect(Page.GetByText("GET Applications")).ToBeVisibleAsync();
+        await Assertions.Expect(Page.Locator(".sz-dialog .import-section__item", new() { HasText = "GET Applications" })).ToBeVisibleAsync();
 
         await Page.GetByRole(AriaRole.Button, new() { Name = "Übernehmen" }).ClickAsync();
 
-        var appChevron = Page.Locator(".sz-tree-row")
-            .Filter(new() { Has = Page.Locator(".sz-tree-item-btn", new() { HasText = "OData-Test-Anwendung" }) })
-            .Locator(".sz-tree-chevron-btn");
-        await appChevron.ClickAsync();
-        await appChevron.ClickAsync();
+        var appScope = await ExpandAppGroupAsync("OData-Test-Anwendung", "Applications");
 
-        var groupChevron = Page.Locator(".sz-tree-row")
-            .Filter(new() { Has = Page.Locator(".sz-tree-item-label", new() { HasText = "Applications" }) })
-            .Locator(".sz-tree-chevron-btn");
-        await groupChevron.ClickAsync();
-
-        await Assertions.Expect(Page.Locator(".sz-tree-item-btn", new() { HasText = "GET Applications" })).ToBeVisibleAsync();
+        await Assertions.Expect(appScope.Locator(".sz-tree-item-btn", new() { HasText = "GET Applications" })).ToBeVisibleAsync();
     }
 
     /// <summary>Eine CRUD-Operation über einen importierten OData-Endpunkt wird persistiert.</summary>
@@ -76,41 +67,55 @@ public class ODataImportTests : PlaywrightTestBase
 
         await Assertions.Expect(Page.Locator(".sz-tree-item-btn", new() { HasText = "OData-CRUD-Anwendung" })).ToBeVisibleAsync();
 
-        await Page.Locator(".sz-tree-item-btn", new() { HasText = "OData-CRUD-Anwendung" }).First.ClickAsync();
+        await Page.Locator(".sz-tree-item-btn", new() { HasText = "OData-CRUD-Anwendung" }).ClickAsync();
         await Page.GetByRole(AriaRole.Button, new() { Name = "OData-Import" }).ClickAsync();
         await Page.GetByRole(AriaRole.Button, new() { Name = "Übernehmen" }).ClickAsync();
 
-        var appChevron = Page.Locator(".sz-tree-row")
-            .Filter(new() { Has = Page.Locator(".sz-tree-item-btn", new() { HasText = "OData-CRUD-Anwendung" }) })
-            .Locator(".sz-tree-chevron-btn");
-        await appChevron.ClickAsync();
-        await appChevron.ClickAsync();
+        var appScope = await ExpandAppGroupAsync("OData-CRUD-Anwendung", "Applications");
 
-        var groupChevron = Page.Locator(".sz-tree-row")
-            .Filter(new() { Has = Page.Locator(".sz-tree-item-label", new() { HasText = "Applications" }) })
-            .Locator(".sz-tree-chevron-btn");
-        await groupChevron.ClickAsync();
+        await Assertions.Expect(appScope.Locator(".sz-tree-item-btn", new() { HasText = "GET Applications" })).ToBeVisibleAsync();
 
-        await Assertions.Expect(Page.Locator(".sz-tree-item-btn", new() { HasText = "GET Applications" })).ToBeVisibleAsync();
+        await appScope.Locator(".sz-tree-item-btn", new() { HasText = "GET Applications" }).ClickAsync();
 
-        await Page.Locator(".sz-tree-item-btn", new() { HasText = "GET Applications" }).First.ClickAsync();
-
-        await Assertions.Expect(Page.Locator(".sz-tree-item-btn", new() { HasText = "GET Applications" })).ToBeVisibleAsync();
+        await Assertions.Expect(Page.Locator(".sz-endpoint-name-input")).ToHaveValueAsync("GET Applications");
 
         await Page.GotoAsync(BaseUrl);
         await Page.WaitForLoadStateAsync(LoadState.NetworkIdle);
         await Page.Locator(".sz-topbar-tab", new() { HasText = "Workspaces" }).ClickAsync();
 
-        var restoredChevron = Page.Locator(".sz-tree-row")
-            .Filter(new() { Has = Page.Locator(".sz-tree-item-btn", new() { HasText = "OData-CRUD-Anwendung" }) })
-            .Locator(".sz-tree-chevron-btn");
-        await restoredChevron.ClickAsync();
+        var restoredScope = await ExpandAppGroupAsync("OData-CRUD-Anwendung", "Applications");
 
-        var restoredGroupChevron = Page.Locator(".sz-tree-row")
-            .Filter(new() { Has = Page.Locator(".sz-tree-item-label", new() { HasText = "Applications" }) })
-            .Locator(".sz-tree-chevron-btn");
-        await restoredGroupChevron.ClickAsync();
+        await Assertions.Expect(restoredScope.Locator(".sz-tree-item-btn", new() { HasText = "GET Applications" })).ToBeVisibleAsync();
+    }
 
-        await Assertions.Expect(Page.Locator(".sz-tree-item-btn", new() { HasText = "GET Applications" })).ToBeVisibleAsync();
+    // Klappt die Anwendung appName und darunter die Endpunktgruppe groupName auf und
+    // gibt den appScope zurück (Wrapper-Div um die Anwendungszeile inkl. Kindelemente;
+    // Referenzmuster: ExpandSystemGroupAsync/ExpandSystemApplicationAsync in
+    // TreeCollapseTests).
+    // Die Anwendung ist nach dem Anlegen über den Klick auf den Namen bereits
+    // expandiert; die per OData-Import neu angelegten Elemente sieht der Baum aber
+    // erst nach einem erneuten Expandieren (Zuklappen + Aufklappen löst
+    // ReloadApplicationDataAsync aus). waitTarget des App-Expands ist deshalb ein
+    // noch fehlendes Kindelement: der gruppenlose Endpunkt "Authenticate"
+    // (Referenzmuster: ODataEndpointExecutionTests). Für den Gruppen-Expand ist
+    // waitTarget der Down-Chevron als Expand-Indikator.
+    private async Task<ILocator> ExpandAppGroupAsync(string appName, string groupName)
+    {
+        var appRow = Page.Locator(".sz-tree-row")
+            .Filter(new() { Has = Page.Locator(".sz-tree-item-btn", new() { HasText = appName }) });
+        var appScope = appRow.Locator("xpath=..");
+        var appChevron = appRow.Locator(".sz-tree-chevron-btn");
+
+        await PlaywrightExpand.ExpandWithRetryAsync(
+            appScope.Locator(".sz-tree-item-btn", new() { HasText = "Authenticate" }),
+            appChevron);
+
+        var groupRow = appScope.Locator(".sz-tree-row")
+            .Filter(new() { Has = Page.Locator(".sz-tree-item-label", new() { HasText = groupName }) });
+        var groupChevron = groupRow.Locator(".sz-tree-chevron-btn");
+        var groupExpanded = groupRow.Locator(".sz-tree-chevron-btn .sz-icon-chevron-down");
+        await PlaywrightExpand.ExpandWithRetryAsync(groupExpanded, groupChevron);
+
+        return appScope;
     }
 }
